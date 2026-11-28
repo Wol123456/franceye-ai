@@ -601,24 +601,110 @@ class DemoLeadCreate(BaseModel):
     brand: str
     phone: str
     email: str
+    password: str = ""
     branches: str = ""
     created_at: str = ""
 
 @app.post("/demo_lead")
 async def add_demo_lead(data: DemoLeadCreate):
+    norm_email = data.email.strip().lower()
+    norm_phone = "".join(filter(str.isdigit, data.phone))
+
+    # Duplicate check in memory / local database
+    for lead in demo_leads_db:
+        lead_email = (lead.get("email") or "").strip().lower()
+        lead_phone = "".join(filter(str.isdigit, lead.get("phone") or ""))
+        if lead_email == norm_email:
+            return {
+                "status": "error", 
+                "message": f"'{data.email}' adresiyle daha önce bir demo hesabı oluşturulmuş. Lütfen 'Demo Girişi' yapınız.",
+                "code": "DUPLICATE_EMAIL"
+            }
+        if norm_phone and lead_phone and lead_phone == norm_phone:
+            return {
+                "status": "error", 
+                "message": f"'{data.phone}' telefon numarasıyla daha önce bir demo hesabı oluşturulmuş. Lütfen 'Demo Girişi' yapınız.",
+                "code": "DUPLICATE_PHONE"
+            }
+
+    # Duplicate check in Firestore (if configured)
+    if db:
+        try:
+            email_docs = list(db.collection("demo_leads").where("email", "==", norm_email).stream())
+            if email_docs:
+                return {
+                    "status": "error", 
+                    "message": f"'{data.email}' adresiyle daha önce bir demo hesabı oluşturulmuş. Lütfen 'Demo Girişi' yapınız.",
+                    "code": "DUPLICATE_EMAIL"
+                }
+        except Exception as e:
+            print(f"Firestore duplicate check warning: {e}")
+
     new_lead = data.dict()
     new_lead["id"] = str(uuid.uuid4())
+    new_lead["email"] = norm_email
     if not new_lead["created_at"]:
         new_lead["created_at"] = datetime.now().isoformat()
+
     if db:
         try:
             db.collection("demo_leads").document(new_lead["id"]).set(new_lead)
         except Exception as e:
             print(f"Firestore Lead Save Error: {e}")
+
     demo_leads_db.append(new_lead)
     persist()
-    print(f"🎯 YENİ DEMO KAYDI: {new_lead['name']} ({new_lead['brand']}) - Tel: {new_lead['phone']}")
+    print(f"🎯 YENİ DEMO KAYDI: {new_lead['name']} ({new_lead['brand']}) - E-posta: {new_lead['email']}")
     return {"status": "success", "lead": new_lead}
+
+class DemoLoginRequest(BaseModel):
+    email: str
+    password: str
+
+@app.post("/demo_login")
+async def demo_login(data: DemoLoginRequest):
+    norm_email = data.email.strip().lower()
+    req_password = data.password.strip()
+
+    found_lead = None
+    for lead in demo_leads_db:
+        if (lead.get("email") or "").strip().lower() == norm_email:
+            found_lead = lead
+            break
+
+    if not found_lead and db:
+        try:
+            docs = list(db.collection("demo_leads").where("email", "==", norm_email).stream())
+            if docs:
+                found_lead = docs[0].to_dict()
+        except Exception as e:
+            print(f"Firestore demo login check error: {e}")
+
+    if not found_lead:
+        return {
+            "status": "error",
+            "message": "Bu e-posta adresine ait bir demo hesabı bulunamadı. Lütfen önce demo kaydı oluşturun."
+        }
+
+    saved_password = found_lead.get("password", "").strip()
+    # If a password was saved, verify it
+    if saved_password and saved_password != req_password:
+        return {
+            "status": "error",
+            "message": "Girdiğiniz şifre hatalı. Lütfen kontrol edip tekrar deneyin."
+        }
+
+    return {
+        "status": "success",
+        "user": {
+            "id": found_lead.get("id"),
+            "name": found_lead.get("name"),
+            "brand": found_lead.get("brand"),
+            "phone": found_lead.get("phone"),
+            "email": found_lead.get("email"),
+            "branches": found_lead.get("branches")
+        }
+    }
 
 @app.get("/demo_leads")
 async def get_demo_leads():

@@ -12,18 +12,28 @@ export default function LandingPage({ onLaunchDemo, isDarkMode, setIsDarkMode }:
     const [contactForm, setContactForm] = useState({ name: '', brand: '', branches: '5-20', phone: '', email: '' });
     const [contactSubmitted, setContactSubmitted] = useState(false);
 
-    // Demo Registration Modal State
-    const [isDemoRegisterModalOpen, setIsDemoRegisterModalOpen] = useState(false);
+    // Demo Auth Modal State (Registration & Login)
+    const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
+    const [demoModalTab, setDemoModalTab] = useState<'register' | 'login'>('register');
     const [demoRegisterForm, setDemoRegisterForm] = useState({
         name: '',
         brand: '',
         phone: '',
         email: '',
+        password: '',
         branches: '1-5'
     });
-    const [demoRegisterLoading, setDemoRegisterLoading] = useState(false);
+    const [demoLoginForm, setDemoLoginForm] = useState({
+        email: '',
+        password: ''
+    });
+    const [demoAuthLoading, setDemoAuthLoading] = useState(false);
+    const [registerError, setRegisterError] = useState('');
+    const [loginError, setLoginError] = useState('');
+    const [registerSuccessMsg, setRegisterSuccessMsg] = useState('');
 
-    const handleDemoButtonClick = () => {
+    const handleDemoButtonClick = (preferredTabOrEvent?: 'register' | 'login' | React.MouseEvent) => {
+        const preferredTab: 'register' | 'login' = typeof preferredTabOrEvent === 'string' ? preferredTabOrEvent : 'register';
         if (typeof window !== 'undefined') {
             const saved = localStorage.getItem('franceye_demo_user');
             if (saved) {
@@ -36,36 +46,183 @@ export default function LandingPage({ onLaunchDemo, isDarkMode, setIsDarkMode }:
                 } catch (e) {}
             }
         }
-        setIsDemoRegisterModalOpen(true);
+        setRegisterError('');
+        setLoginError('');
+        setRegisterSuccessMsg('');
+        setDemoModalTab(preferredTab);
+        setIsDemoModalOpen(true);
     };
 
-    const handleDemoRegisterSubmit = (e: React.FormEvent) => {
+    const handleDemoRegisterSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setDemoRegisterLoading(true);
+        setRegisterError('');
+        setLoginError('');
+        setRegisterSuccessMsg('');
+
+        const cleanEmail = demoRegisterForm.email.trim().toLowerCase();
+        const cleanPhone = demoRegisterForm.phone.replace(/\D/g, '');
+
+        if (!cleanEmail || !demoRegisterForm.password.trim()) {
+            setRegisterError("Lütfen iş e-postanızı ve giriş şifrenizi eksiksiz giriniz.");
+            return;
+        }
+
+        // 1. Local duplicate check
+        if (typeof window !== 'undefined') {
+            try {
+                const storedListStr = localStorage.getItem('franceye_registered_users');
+                if (storedListStr) {
+                    const storedList = JSON.parse(storedListStr);
+                    if (Array.isArray(storedList)) {
+                        const duplicate = storedList.find((u: any) => 
+                            (u.email && u.email.trim().toLowerCase() === cleanEmail) ||
+                            (cleanPhone && u.phone && u.phone.replace(/\D/g, '') === cleanPhone)
+                        );
+                        if (duplicate) {
+                            setRegisterError(`"${demoRegisterForm.email}" e-postası veya telefon numarası ile zaten kayıtlı bir demo hesabı mevcuttur. Aynı kullanıcı ile tekrar kayıt oluşturulamaz. Lütfen 'Demo Girişi' sekmesinden giriş yapınız.`);
+                            return;
+                        }
+                    }
+                }
+            } catch (err) {}
+        }
+
+        setDemoAuthLoading(true);
 
         const leadData = {
-            ...demoRegisterForm,
+            name: demoRegisterForm.name.trim(),
+            brand: demoRegisterForm.brand.trim(),
+            phone: demoRegisterForm.phone.trim(),
+            email: cleanEmail,
+            password: demoRegisterForm.password.trim(),
+            branches: demoRegisterForm.branches,
             created_at: new Date().toISOString()
         };
 
-        if (typeof window !== 'undefined') {
-            localStorage.setItem('franceye_demo_user', JSON.stringify(leadData));
-        }
+        const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://franceye-ai.onrender.com';
+        let serverDuplicate = false;
+        let serverErrorMsg = '';
 
         try {
-            const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://franceye-ai.onrender.com';
-            fetch(`${baseUrl}/demo_lead`, {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 6000);
+            const res = await fetch(`${baseUrl}/demo_lead`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(leadData)
-            }).catch(err => console.warn('Lead async send:', err));
-        } catch (e) {}
+                body: JSON.stringify(leadData),
+                signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+            const resJson = await res.json();
+            if (resJson.status === 'error') {
+                serverDuplicate = true;
+                serverErrorMsg = resJson.message || "Bu kullanıcı daha önce kayıt olmuştur. Lütfen Demo Girişi yapınız.";
+            }
+        } catch (fetchErr) {
+            console.warn("Backend save lead timed out or network error:", fetchErr);
+        }
 
-        setTimeout(() => {
-            setDemoRegisterLoading(false);
-            setIsDemoRegisterModalOpen(false);
-            onLaunchDemo(leadData);
-        }, 400);
+        setDemoAuthLoading(false);
+
+        if (serverDuplicate) {
+            setRegisterError(serverErrorMsg);
+            return;
+        }
+
+        // Store account locally in registered users list
+        if (typeof window !== 'undefined') {
+            try {
+                const storedListStr = localStorage.getItem('franceye_registered_users');
+                const storedList = storedListStr ? JSON.parse(storedListStr) : [];
+                storedList.push({
+                    name: leadData.name,
+                    brand: leadData.brand,
+                    phone: leadData.phone,
+                    email: leadData.email,
+                    password: leadData.password,
+                    branches: leadData.branches
+                });
+                localStorage.setItem('franceye_registered_users', JSON.stringify(storedList));
+            } catch (e) {}
+        }
+
+        // TRANSITION TO LOGIN FORM (Do not launch demo yet! User must log in with account credentials)
+        setDemoLoginForm({
+            email: cleanEmail,
+            password: ''
+        });
+        setRegisterSuccessMsg(`Demo kaydınız başarıyla oluşturuldu! Lütfen belirlediğiniz hesap bilgileriyle aşağıdan giriş yapınız.`);
+        setDemoModalTab('login');
+    };
+
+    const handleDemoLoginSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setLoginError('');
+        setDemoAuthLoading(true);
+
+        const cleanEmail = demoLoginForm.email.trim().toLowerCase();
+        const cleanPassword = demoLoginForm.password.trim();
+
+        const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://franceye-ai.onrender.com';
+        let loginSuccess = false;
+        let authenticatedUser: any = null;
+        let serverErrorMsg = '';
+
+        try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 6000);
+            const res = await fetch(`${baseUrl}/demo_login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: cleanEmail, password: cleanPassword }),
+                signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+            if (res.ok) {
+                const data = await res.json();
+                if (data.status === 'success' && data.user) {
+                    loginSuccess = true;
+                    authenticatedUser = data.user;
+                } else if (data.status === 'error') {
+                    serverErrorMsg = data.message;
+                }
+            }
+        } catch (fetchErr) {
+            console.warn("Backend demo login error / timeout, checking local store:", fetchErr);
+        }
+
+        // Resilient fallback to local registered accounts if server has cold start
+        if (!loginSuccess && !serverErrorMsg && typeof window !== 'undefined') {
+            try {
+                const storedListStr = localStorage.getItem('franceye_registered_users');
+                if (storedListStr) {
+                    const storedList = JSON.parse(storedListStr);
+                    const matched = storedList.find((u: any) => u.email.trim().toLowerCase() === cleanEmail);
+                    if (matched) {
+                        if (!matched.password || matched.password === cleanPassword) {
+                            loginSuccess = true;
+                            authenticatedUser = matched;
+                        } else {
+                            serverErrorMsg = "Girdiğiniz şifre hatalı. Lütfen kontrol ediniz.";
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+
+        setDemoAuthLoading(false);
+
+        if (loginSuccess && authenticatedUser) {
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('franceye_demo_user', JSON.stringify(authenticatedUser));
+            }
+            setIsDemoModalOpen(false);
+            setRegisterSuccessMsg('');
+            // NOW LAUNCH THE DEMO!
+            onLaunchDemo(authenticatedUser);
+        } else {
+            setLoginError(serverErrorMsg || "Geçersiz e-posta veya şifre. Lütfen bilgilerinizi kontrol edin.");
+        }
     };
 
     const handleContactSubmit = (e: React.FormEvent) => {
@@ -143,7 +300,13 @@ export default function LandingPage({ onLaunchDemo, isDarkMode, setIsDarkMode }:
                             Satışla Görüşün
                         </button>
                         <button
-                            onClick={handleDemoButtonClick}
+                            onClick={() => handleDemoButtonClick('login')}
+                            className="hidden sm:inline-flex text-xs font-bold text-slate-300 hover:text-white px-3 py-2 transition rounded-lg hover:bg-slate-800"
+                        >
+                            Demo Girişi
+                        </button>
+                        <button
+                            onClick={() => handleDemoButtonClick('register')}
                             className="fe-btn-primary text-sm py-2 px-5 flex items-center gap-2 shadow-lg shadow-blue-700/20 active:scale-95 transition"
                         >
                             <span>Canlı Demo</span>
@@ -655,126 +818,327 @@ export default function LandingPage({ onLaunchDemo, isDarkMode, setIsDarkMode }:
                 </div>
             )}
 
-            {/* Demo Registration Modal */}
-            {isDemoRegisterModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fade-in">
-                    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg p-7 shadow-2xl space-y-5">
-                        <div className="flex justify-between items-start border-b pb-4" style={{ borderColor: 'var(--fe-border)' }}>
+            {/* Demo Authentication Modal (Register & Login) */}
+            {isDemoModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in">
+                    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col">
+                        
+                        {/* Modal Header */}
+                        <div className="p-6 pb-4 border-b flex justify-between items-start" style={{ borderColor: 'var(--fe-border)' }}>
                             <div>
                                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 mb-1.5">
-                                    <span>Hızlı Kayıt</span>
+                                    <span>Kurumsal Demo Erişimi</span>
                                     <span>·</span>
-                                    <span>Anında Erişim</span>
+                                    <span>v2.4</span>
                                 </div>
-                                <h3 className="text-xl font-black text-slate-900 dark:text-white">Demo Hesabınızı Oluşturun</h3>
-                                <p className="text-xs text-slate-500 mt-0.5">FrancEye AI Kurumsal Demo ortamına erişmek için bilgilerinizi giriniz.</p>
+                                <h3 className="text-xl font-black text-slate-900 dark:text-white">
+                                    {demoModalTab === 'register' ? 'Demo Hesabınızı Oluşturun' : 'Demo Hesabınıza Giriş Yapın'}
+                                </h3>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    {demoModalTab === 'register' 
+                                        ? 'Demo ortamına erişmek için bilgilerinizi giriniz. Aynı kullanıcı ile tek kayıt açılabilir.' 
+                                        : 'Kayıtlı e-posta ve şifreniz ile giriş yaparak demoyu başlatın.'}
+                                </p>
                             </div>
                             <button 
-                                onClick={() => setIsDemoRegisterModalOpen(false)} 
+                                onClick={() => setIsDemoModalOpen(false)} 
                                 className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold p-1"
                             >
                                 ✕
                             </button>
                         </div>
 
-                        <form onSubmit={handleDemoRegisterSubmit} className="space-y-4">
-                            <div>
-                                <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
-                                    Ad Soyad <span className="text-red-500">*</span>
-                                </label>
-                                <input 
-                                    required 
-                                    type="text" 
-                                    className="fe-input text-xs" 
-                                    placeholder="Adınız Soyadınız" 
-                                    value={demoRegisterForm.name} 
-                                    onChange={e => setDemoRegisterForm({ ...demoRegisterForm, name: e.target.value })} 
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
-                                        Markanızın Adı <span className="text-red-500">*</span>
-                                    </label>
-                                    <input 
-                                        required 
-                                        type="text" 
-                                        className="fe-input text-xs" 
-                                        placeholder="Örn: Markanız" 
-                                        value={demoRegisterForm.brand} 
-                                        onChange={e => setDemoRegisterForm({ ...demoRegisterForm, brand: e.target.value })} 
-                                    />
-                                </div>
-                                <div>
-                                    <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
-                                        Şube Sayısı
-                                    </label>
-                                    <select 
-                                        className="fe-input text-xs" 
-                                        value={demoRegisterForm.branches} 
-                                        onChange={e => setDemoRegisterForm({ ...demoRegisterForm, branches: e.target.value })}
-                                    >
-                                        <option value="1-5">1 - 5 Şube</option>
-                                        <option value="6-20">6 - 20 Şube</option>
-                                        <option value="21-50">21 - 50 Şube</option>
-                                        <option value="50+">50+ Şube</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
-                                        Telefon <span className="text-red-500">*</span>
-                                    </label>
-                                    <input 
-                                        required 
-                                        type="tel" 
-                                        className="fe-input text-xs" 
-                                        placeholder="05XX XXX XX XX" 
-                                        value={demoRegisterForm.phone} 
-                                        onChange={e => setDemoRegisterForm({ ...demoRegisterForm, phone: e.target.value })} 
-                                    />
-                                </div>
-                                <div>
-                                    <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
-                                        İş E-Postası <span className="text-red-500">*</span>
-                                    </label>
-                                    <input 
-                                        required 
-                                        type="email" 
-                                        className="fe-input text-xs" 
-                                        placeholder="isim@sirket.com" 
-                                        value={demoRegisterForm.email} 
-                                        onChange={e => setDemoRegisterForm({ ...demoRegisterForm, email: e.target.value })} 
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-[11px] text-blue-700 dark:text-blue-300 flex items-start gap-2">
-                                <span className="text-base leading-none">🛡️</span>
-                                <span>Kaydınız tamamlandığında demo paneline yönlendirileceksiniz ve markanıza özel şube verileri hazırlanacaktır.</span>
-                            </div>
-
-                            <button 
-                                type="submit" 
-                                disabled={demoRegisterLoading}
-                                className="fe-btn-primary w-full text-center mt-2 py-3 text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-blue-600/30 active:scale-98 transition disabled:opacity-70"
+                        {/* Modal Mode Tabs */}
+                        <div className="flex border-b bg-slate-50 dark:bg-slate-950/50" style={{ borderColor: 'var(--fe-border)' }}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setDemoModalTab('register');
+                                    setRegisterError('');
+                                    setLoginError('');
+                                }}
+                                className={`flex-1 py-3 text-xs font-bold transition flex items-center justify-center gap-2 border-b-2 ${
+                                    demoModalTab === 'register'
+                                        ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-900'
+                                        : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
+                                }`}
                             >
-                                {demoRegisterLoading ? (
-                                    <>
-                                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                        <span>Demo Ortamı Hazırlanıyor...</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <span>Demoyu Başlat</span>
-                                        <span>→</span>
-                                    </>
-                                )}
+                                <span>📝</span>
+                                <span>1. Demo Kaydı</span>
                             </button>
-                        </form>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setDemoModalTab('login');
+                                    setRegisterError('');
+                                    setLoginError('');
+                                }}
+                                className={`flex-1 py-3 text-xs font-bold transition flex items-center justify-center gap-2 border-b-2 ${
+                                    demoModalTab === 'login'
+                                        ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-900'
+                                        : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
+                                }`}
+                            >
+                                <span>🔑</span>
+                                <span>2. Demo Girişi</span>
+                            </button>
+                        </div>
+
+                        {/* Modal Body */}
+                        <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+                            
+                            {/* Feedback Banners */}
+                            {registerSuccessMsg && (
+                                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs flex items-start gap-2.5 animate-fade-in">
+                                    <span className="text-base leading-none">✅</span>
+                                    <div className="flex-1 leading-relaxed">
+                                        <div className="font-bold mb-0.5">Kayıt Başarılı!</div>
+                                        <div>{registerSuccessMsg}</div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {registerError && (
+                                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2.5 animate-fade-in">
+                                    <span className="text-base leading-none">⚠️</span>
+                                    <div className="flex-1 leading-relaxed">
+                                        <div>{registerError}</div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDemoLoginForm({ ...demoLoginForm, email: demoRegisterForm.email });
+                                                setDemoModalTab('login');
+                                                setRegisterError('');
+                                            }}
+                                            className="font-bold underline mt-1.5 inline-block text-blue-700 dark:text-blue-300"
+                                        >
+                                            Demo Girişi Sekmesine Geç →
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {loginError && (
+                                <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 text-red-800 dark:text-red-200 text-xs flex items-start gap-2.5 animate-fade-in">
+                                    <span className="text-base leading-none">❌</span>
+                                    <div className="flex-1 leading-relaxed">
+                                        <div>{loginError}</div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDemoModalTab('register');
+                                                setLoginError('');
+                                            }}
+                                            className="font-bold underline mt-1.5 inline-block text-blue-700 dark:text-blue-300"
+                                        >
+                                            Yeni Demo Kaydı Oluşturun →
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* TAB 1: REGISTRATION FORM */}
+                            {demoModalTab === 'register' ? (
+                                <form onSubmit={handleDemoRegisterSubmit} className="space-y-4">
+                                    <div>
+                                        <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                                            Ad Soyad <span className="text-red-500">*</span>
+                                        </label>
+                                        <input 
+                                            required 
+                                            type="text" 
+                                            className="fe-input text-xs" 
+                                            placeholder="Adınız Soyadınız" 
+                                            value={demoRegisterForm.name} 
+                                            onChange={e => setDemoRegisterForm({ ...demoRegisterForm, name: e.target.value })} 
+                                        />
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                                                Markanızın Adı <span className="text-red-500">*</span>
+                                            </label>
+                                            <input 
+                                                required 
+                                                type="text" 
+                                                className="fe-input text-xs" 
+                                                placeholder="Örn: Markanız" 
+                                                value={demoRegisterForm.brand} 
+                                                onChange={e => setDemoRegisterForm({ ...demoRegisterForm, brand: e.target.value })} 
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                                                Şube Sayısı
+                                            </label>
+                                            <select 
+                                                className="fe-input text-xs" 
+                                                value={demoRegisterForm.branches} 
+                                                onChange={e => setDemoRegisterForm({ ...demoRegisterForm, branches: e.target.value })}
+                                            >
+                                                <option value="1-5">1 - 5 Şube</option>
+                                                <option value="6-20">6 - 20 Şube</option>
+                                                <option value="21-50">21 - 50 Şube</option>
+                                                <option value="50+">50+ Şube</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                                                Telefon <span className="text-red-500">*</span>
+                                            </label>
+                                            <input 
+                                                required 
+                                                type="tel" 
+                                                className="fe-input text-xs" 
+                                                placeholder="05XX XXX XX XX" 
+                                                value={demoRegisterForm.phone} 
+                                                onChange={e => setDemoRegisterForm({ ...demoRegisterForm, phone: e.target.value })} 
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                                                İş E-Postası (Giriş ID) <span className="text-red-500">*</span>
+                                            </label>
+                                            <input 
+                                                required 
+                                                type="email" 
+                                                className="fe-input text-xs" 
+                                                placeholder="isim@sirket.com" 
+                                                value={demoRegisterForm.email} 
+                                                onChange={e => setDemoRegisterForm({ ...demoRegisterForm, email: e.target.value })} 
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                                            Giriş Şifrenizi Belirleyin <span className="text-red-500">*</span>
+                                        </label>
+                                        <input 
+                                            required 
+                                            type="password" 
+                                            className="fe-input text-xs font-mono" 
+                                            placeholder="En az 4 karakterli şifre" 
+                                            value={demoRegisterForm.password} 
+                                            onChange={e => setDemoRegisterForm({ ...demoRegisterForm, password: e.target.value })} 
+                                        />
+                                    </div>
+
+                                    <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-[11px] text-blue-700 dark:text-blue-300 flex items-start gap-2">
+                                        <span className="text-base leading-none">🛡️</span>
+                                        <span>
+                                            Aynı kullanıcı ile tek kayıt açılabilir. Kaydınızı tamamladıktan sonra belirlediğiniz hesap bilgileri ile demo paneline giriş yapabileceksiniz.
+                                        </span>
+                                    </div>
+
+                                    <button 
+                                        type="submit" 
+                                        disabled={demoAuthLoading}
+                                        className="fe-btn-primary w-full text-center mt-2 py-3 text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-blue-600/30 active:scale-98 transition disabled:opacity-70"
+                                    >
+                                        {demoAuthLoading ? (
+                                            <>
+                                                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                                <span>Hesap Doğrulanıyor...</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <span>Demo Hesabını Oluştur</span>
+                                                <span>→</span>
+                                            </>
+                                        )}
+                                    </button>
+
+                                    <div className="text-center pt-1 text-xs text-slate-500">
+                                        Zaten demo hesabınız var mı?{' '}
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDemoModalTab('login');
+                                                setRegisterError('');
+                                            }}
+                                            className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                                        >
+                                            Demo Girişi Yapın
+                                        </button>
+                                    </div>
+                                </form>
+                            ) : (
+                                /* TAB 2: LOGIN FORM */
+                                <form onSubmit={handleDemoLoginSubmit} className="space-y-4">
+                                    <div>
+                                        <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                                            İş E-Postası (Giriş ID) <span className="text-red-500">*</span>
+                                        </label>
+                                        <input 
+                                            required 
+                                            type="email" 
+                                            className="fe-input text-xs" 
+                                            placeholder="isim@sirket.com" 
+                                            value={demoLoginForm.email} 
+                                            onChange={e => setDemoLoginForm({ ...demoLoginForm, email: e.target.value })} 
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="fe-label mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                                            Giriş Şifresi <span className="text-red-500">*</span>
+                                        </label>
+                                        <input 
+                                            required 
+                                            type="password" 
+                                            className="fe-input text-xs font-mono" 
+                                            placeholder="Şifrenizi giriniz" 
+                                            value={demoLoginForm.password} 
+                                            onChange={e => setDemoLoginForm({ ...demoLoginForm, password: e.target.value })} 
+                                        />
+                                    </div>
+
+                                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 flex items-start gap-2">
+                                        <span className="text-base leading-none">🔒</span>
+                                        <span>
+                                            Hesap bilgileriniz doğrulandıktan sonra markanıza tahsis edilmiş kurumsal demo paneli otomatik olarak açılacaktır.
+                                        </span>
+                                    </div>
+
+                                    <button 
+                                        type="submit" 
+                                        disabled={demoAuthLoading}
+                                        className="fe-btn-primary w-full text-center mt-2 py-3 text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-blue-600/30 active:scale-98 transition disabled:opacity-70"
+                                    >
+                                        {demoAuthLoading ? (
+                                            <>
+                                                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                                <span>Giriş Yapılıyor & Demo Açılıyor...</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <span>Giriş Yap & Demoyu Başlat</span>
+                                                <span>→</span>
+                                            </>
+                                        )}
+                                    </button>
+
+                                    <div className="text-center pt-1 text-xs text-slate-500">
+                                        Henüz demo hesabı açmadınız mı?{' '}
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDemoModalTab('register');
+                                                setLoginError('');
+                                            }}
+                                            className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                                        >
+                                            Yeni Demo Kaydı Oluşturun
+                                        </button>
+                                    </div>
+                                </form>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}
