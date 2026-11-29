@@ -247,14 +247,21 @@ export default function LandingPage({ onLaunchDemo, isDarkMode, setIsDarkMode }:
         <div className="min-h-screen flex flex-col font-sans transition-colors duration-200" style={{ background: 'var(--fe-bg)', color: 'var(--fe-text)' }}>
             
             {/* Top Announcement Bar */}
-            <div className="py-2.5 px-4 text-center text-xs font-semibold flex items-center justify-center gap-2 border-b" style={{ background: 'var(--fe-navy)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.1)' }}>
-                <span className="bg-blue-500 text-white px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider">Yeni</span>
-                <span>FrancEye AI v2.4 Kurumsal Sürüm Yayında! 81 ilde yapay zeka destekli itibar ve şube denetimi.</span>
+            <div className="py-2.5 px-4 text-center text-xs font-semibold flex flex-wrap items-center justify-center gap-2 border-b" style={{ background: 'var(--fe-navy)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.1)' }}>
+                <span className="bg-blue-500 text-white px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider">Kurumsal v2.4</span>
+                <span>81 ilde yapay zeka destekli şube denetimi ve itibar yönetimi.</span>
                 <button 
-                    onClick={handleDemoButtonClick}
+                    onClick={() => handleDemoButtonClick('register')}
                     className="underline ml-2 hover:text-blue-200 transition font-bold"
                 >
-                    Demoyu İnceleyin →
+                    Demo Hesabı Aç →
+                </button>
+                <span className="opacity-40">·</span>
+                <button 
+                    onClick={() => handleDemoButtonClick('login')}
+                    className="underline hover:text-blue-200 transition font-bold"
+                >
+                    Demo Girişi
                 </button>
             </div>
 
@@ -301,16 +308,16 @@ export default function LandingPage({ onLaunchDemo, isDarkMode, setIsDarkMode }:
                         </button>
                         <button
                             onClick={() => handleDemoButtonClick('login')}
-                            className="hidden sm:inline-flex text-xs font-bold text-slate-300 hover:text-white px-3 py-2 transition rounded-lg hover:bg-slate-800"
+                            className="hidden sm:inline-flex text-xs font-bold text-slate-200 hover:text-white px-3.5 py-2 transition rounded-lg border border-slate-700 hover:bg-slate-800 items-center gap-1.5"
                         >
-                            Demo Girişi
+                            <span>🔑 Demo Girişi</span>
                         </button>
                         <button
                             onClick={() => handleDemoButtonClick('register')}
-                            className="fe-btn-primary text-sm py-2 px-5 flex items-center gap-2 shadow-lg shadow-blue-700/20 active:scale-95 transition"
+                            className="fe-btn-primary text-xs py-2 px-4 flex items-center gap-2 shadow-lg shadow-blue-700/20 active:scale-95 transition font-bold"
                         >
-                            <span>Canlı Demo</span>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                            <span>Demo Hesabı Aç</span>
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
                         </button>
                     </div>
                 </div>
@@ -339,22 +346,27 @@ export default function LandingPage({ onLaunchDemo, isDarkMode, setIsDarkMode }:
                     </p>
 
                     {/* CTA Group */}
-                    <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-4">
                         <button
-                            onClick={handleDemoButtonClick}
+                            onClick={() => handleDemoButtonClick('register')}
                             className="w-full sm:w-auto h-14 px-8 text-base font-bold text-white rounded-xl shadow-xl flex items-center justify-center gap-3 transition-all hover:scale-105 active:scale-95"
                             style={{ background: 'linear-gradient(135deg, #1E3A5F 0%, #2563EB 100%)' }}
                         >
-                            <span>Canlı Demoyu İncele (Ücretsiz)</span>
+                            <span>Ücretsiz Demo Hesabı Aç</span>
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                         </button>
                         <button
-                            onClick={() => setIsContactModalOpen(true)}
-                            className="w-full sm:w-auto h-14 px-8 text-base font-bold rounded-xl border flex items-center justify-center gap-2 transition hover:bg-slate-100 dark:hover:bg-slate-800"
+                            onClick={() => handleDemoButtonClick('login')}
+                            className="w-full sm:w-auto h-14 px-7 text-base font-bold rounded-xl border flex items-center justify-center gap-2 transition hover:bg-slate-100 dark:hover:bg-slate-800"
                             style={{ borderColor: 'var(--fe-border)', color: 'var(--fe-text)' }}
                         >
-                            <span>Kurumsal Teklif Alın</span>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+                            <span>🔑 Demo Girişi Yap</span>
+                        </button>
+                        <button
+                            onClick={() => setIsContactModalOpen(true)}
+                            className="w-full sm:w-auto h-14 px-6 text-sm font-semibold rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition flex items-center justify-center"
+                        >
+                            <span>Satışla Görüşün →</span>
                         </button>
                     </div>
 
@@ -617,25 +629,31 @@ export default function LandingPage({ onLaunchDemo, isDarkMode, setIsDarkMode }:
             <section className="py-20 border-b relative overflow-hidden" style={{ borderColor: 'var(--fe-border)', background: 'linear-gradient(135deg, #152033 0%, #1E3A5F 100%)', color: '#FFFFFF' }}>
                 <div className="max-w-5xl mx-auto px-6 text-center space-y-6 relative z-10">
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30 text-xs font-bold">
-                        <span>Canlı Demo Ortamı Hazır</span>
+                        <span>Demo Hesabı Açma & Giriş Sistemi Aktif</span>
                     </div>
                     <h2 className="text-3xl md:text-5xl font-black tracking-tight">
-                        Platformu Gerçek Verilerle Şimdi İnceleyin
+                        Platformu Markanızın Verileriyle Hemen Deneyimleyin
                     </h2>
-                    <p className="text-slate-300 text-base md:text-lg max-w-2xl mx-auto font-light">
-                        Kredi kartı ya da kayıt gerekmez. Demo alanına girerek markanızı veya dilediğiniz bir franchise zincirini test edebilirsiniz.
+                    <p className="text-slate-300 text-base md:text-lg max-w-2xl mx-auto font-light leading-relaxed">
+                        Dakikalar içinde ücretsiz demo hesabınızı açın veya mevcut hesabınızla giriş yaparak 81 il şube sağlığı, erken uyarı radarı ve rakip analizi modüllerini markanıza özel olarak test edin.
                     </p>
                     <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
                         <button
-                            onClick={handleDemoButtonClick}
+                            onClick={() => handleDemoButtonClick('register')}
                             className="w-full sm:w-auto h-14 px-8 text-base font-bold bg-white text-slate-900 rounded-xl shadow-2xl hover:bg-slate-100 transition active:scale-95 flex items-center justify-center gap-2"
                         >
-                            <span>Demo Alanına Girin</span>
+                            <span>Ücretsiz Demo Hesabı Aç</span>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
                         </button>
-                        <span className="text-xs text-slate-400">
-                            * Demo sürümünde 3 marka incelemesi ve il bazında ilk 3 şube sıralaması aktiftir.
-                        </span>
+                        <button
+                            onClick={() => handleDemoButtonClick('login')}
+                            className="w-full sm:w-auto h-14 px-8 text-base font-bold bg-white/10 hover:bg-white/20 text-white rounded-xl border border-white/25 transition active:scale-95 flex items-center justify-center gap-2"
+                        >
+                            <span>🔑 Demo Girişi Yap</span>
+                        </button>
+                    </div>
+                    <div className="text-xs text-slate-400 pt-1">
+                        * Demo hesabınız sadece kayıt olduğunuz markanıza özel tanımlanır; en fazla 2 rakip marka savaşı desteklenir.
                     </div>
                 </div>
             </section>
@@ -734,7 +752,7 @@ export default function LandingPage({ onLaunchDemo, isDarkMode, setIsDarkMode }:
                         <div className="fe-card p-5 space-y-2">
                             <h4 className="font-bold text-base">Demo sürümünde neden sınırlar bulunuyor?</h4>
                             <p className="text-xs leading-relaxed" style={{ color: 'var(--fe-text-muted)' }}>
-                                Canlı demo ortamında sistem hızını korumak amacıyla 3 marka sorgulaması, il bazında ilk 3 şube listelemesi ve tek rakip karşılaştırması sınırlandırılmıştır. Kurumsal lisans ile sınırsız erişim sağlanır.
+                                Demo ortamında sistem hızını ve güvenliğini korumak amacıyla her hesap sadece kayıt olunan markaya tahsis edilir, il bazında ilk 3 şube listelemesi yapılır ve en fazla 2 rakip marka savaşı raporu oluşturulabilir. Kurumsal lisans ile 81 ilde sınırsız şube ve sınırsız marka analizi sağlanır.
                             </p>
                         </div>
                     </div>
@@ -754,7 +772,8 @@ export default function LandingPage({ onLaunchDemo, isDarkMode, setIsDarkMode }:
                         <a href="#features" onClick={(e) => scrollToSection(e, 'features')} className="hover:text-blue-500 transition cursor-pointer">Özellikler</a>
                         <a href="#modules" onClick={(e) => scrollToSection(e, 'modules')} className="hover:text-blue-500 transition cursor-pointer">Modüller</a>
                         <a href="#pricing" onClick={(e) => scrollToSection(e, 'pricing')} className="hover:text-blue-500 transition cursor-pointer">Fiyatlandırma</a>
-                        <button onClick={handleDemoButtonClick} className="text-blue-600 font-bold hover:underline">Canlı Demo</button>
+                        <button onClick={() => handleDemoButtonClick('register')} className="text-blue-600 font-bold hover:underline cursor-pointer">Demo Hesabı Aç</button>
+                        <button onClick={() => handleDemoButtonClick('login')} className="text-slate-400 hover:text-white transition cursor-pointer">Demo Girişi</button>
                     </div>
                 </div>
             </footer>
